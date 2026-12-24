@@ -1,6 +1,6 @@
 name: "Pocket TTS Streaming"
 description: "Ultra-low latency streaming TTS using PocketTTS and the Wyoming protocol."
-version: "1.0.0"
+version: "1.0.1"
 slug: "pocket_tts_streaming"
 init: false
 arch:
@@ -16,6 +16,7 @@ options:
   enable_phonetic_dict: true
   pytorch_threads: 4
   speaker_tail_padding: 0.3
+  volume_gain: 1.5
 schema:
   hf_token: password
   voice: str
@@ -26,6 +27,7 @@ schema:
   enable_phonetic_dict: bool
   pytorch_threads: int(1,)
   speaker_tail_padding: float(0,)
+  volume_gain: float(0.1,5.0)
 ports:
   10222/tcp: 10222
 discovery:

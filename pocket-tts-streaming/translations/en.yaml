@@ -1,0 +1,41 @@
+configuration:
+  hf_token:
+    name: Hugging Face Token
+    description: >-
+      Optional Hugging Face access token used to download gated model weights into /share/pocket_tts_streaming/models.
+  voice:
+    name: Default Voice
+    description: >-
+      Fallback voice used when a Wyoming client does not specify one (e.g., alba, marius, javert, or the filename of a custom .safetensors voice).
+  log_level:
+    name: Log Level
+    description: >-
+      Controls log verbosity in the add-on Log tab (debug, info, warning, or error).
+  s2s_quick_yield_single_sentence_fragment:
+    name: Quick Yield Single-Sentence Fragment
+    description: >-
+      Allows stream2sentence to emit the first short phrase immediately to reduce time-to-first-audio.
+  s2s_minimum_sentence_length:
+    name: Minimum Sentence Length
+    description: >-
+      Minimum character length before stream2sentence yields a complete sentence for synthesis.
+  s2s_minimum_first_fragment_length:
+    name: Minimum First Fragment Length
+    description: >-
+      Minimum character length for the very first yielded text fragment to balance startup latency against natural phrasing.
+  enable_phonetic_dict:
+    name: Enable Phonetic Dictionary
+    description: >-
+      Applies whole-word pronunciation overrides from /share/pocket_tts_streaming/pronunciations.json before synthesis.
+  pytorch_threads:
+    name: PyTorch CPU Threads
+    description: >-
+      Number of CPU threads allocated to PyTorch inference. Match this to your host's available physical cores for best latency.
+  speaker_tail_padding:
+    name: Speaker Tail Padding (Seconds)
+    description: >-
+      Appends trailing silence (in seconds) to the end of each audio stream to prevent voice satellites from cutting off the final syllable.
+  volume_gain:
+    name: Volume Gain
+    description: >-
+      Output loudness multiplier (0.1–5.0) using soft clipping (tanh) to boost quiet speech without harsh digital distortion. Default is 1.5; try 2.0–2.5 if speech is still quieter than your satellite wake chime.

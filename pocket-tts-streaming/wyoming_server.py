@@ -44,7 +44,8 @@ def load_config():
         "enable_phonetic_dict": True,
         "dict_path": base_data / "pronunciations.json",
         "pytorch_threads": 4,
-        "speaker_tail_padding": 0.3
+        "speaker_tail_padding": 0.3,
+        "volume_gain": float(os.getenv("VOLUME_GAIN", 1.5))
     }
     
     if opts_path.exists():
@@ -65,6 +66,8 @@ def load_config():
                 config["pytorch_threads"] = int(opts["pytorch_threads"])
             if "speaker_tail_padding" in opts:
                 config["speaker_tail_padding"] = float(opts["speaker_tail_padding"])
+            if "volume_gain" in opts:
+                config["volume_gain"] = float(opts["volume_gain"])
                 
         except Exception as e:
             print(f"CRITICAL: Failed to parse options.json: {e}")
@@ -90,6 +93,7 @@ CFG["models_dir"].mkdir(parents=True, exist_ok=True)
 # Apply the configured PyTorch threads (Ideal for your CPU-only setup)
 torch.set_num_threads(CFG["pytorch_threads"])
 _LOGGER.debug(f"PyTorch threads set to: {CFG['pytorch_threads']}")
+_LOGGER.debug(f"Volume gain set to: {CFG['volume_gain']}x")
 
 # Load Pronunciation Dictionary
 PRONUNCIATION_DICT = {}
@@ -305,7 +309,7 @@ class PocketTTSHandler(AsyncEventHandler):
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.0.0", supports_synthesize_streaming=True,
+                                    version="1.0.1", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
@@ -361,10 +365,16 @@ class PocketTTSHandler(AsyncEventHandler):
 
                 _LOGGER.debug(f"Phraser yielded clean sentence: '{clean_sentence}' using voice: {current_voice_name}")
                 
-                # Generate the audio straem..
+                # Generate the audio stream
+                gain = CFG["volume_gain"]
                 for chunk in self.model.generate_audio_stream(current_v_state, clean_sentence):
                     if abort_event.is_set(): break
-                    audio_data = (chunk.clamp(-1.0, 1.0) * 32767).to(torch.int16).cpu().numpy().tobytes()
+                    if gain != 1.0:
+                        # Soft-clip peaks smoothly to [-1.0, 1.0] to boost loudness without harsh clipping
+                        chunk = torch.tanh(chunk * gain)
+                    else:
+                        chunk = chunk.clamp(-1.0, 1.0)
+                    audio_data = (chunk * 32767).to(torch.int16).cpu().numpy().tobytes()
                     future = asyncio.run_coroutine_threadsafe(audio_queue.put(audio_data), loop)
                     future.result() 
                     
