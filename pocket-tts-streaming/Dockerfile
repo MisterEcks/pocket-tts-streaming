@@ -21,7 +21,9 @@ RUN pip install --no-cache-dir \
     numpy
 
 # Install Pocket TTS directly from the source repository
-RUN pip3 install --no-cache-dir git+https://github.com/kyutai-labs/pocket-tts.git
+RUN pip3 install --no-cache-dir \
+    "tokenizers<1.0.0" \
+    git+https://github.com/kyutai-labs/pocket-tts.git
 
 WORKDIR /app
 
