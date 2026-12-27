@@ -46,7 +46,14 @@ This Add-on is optimized for x86_64 and aarch64 systems.
 6. *(Optional)* Paste your Hugging Face token into the Configuration tab if you plan to clone voices.
 7. Ensure **Start on boot** is enabled, and click **Start**.
 
-Once started, Home Assistant should automatically auto-discover the Wyoming integration. Go to **Settings > Devices & Services**, look for the newly discovered Wyoming integration, and click **Configure**.
+Once started, the Add-on announces itself to Home Assistant. To use it as a voice:
+
+1. Go to **Settings > Devices & services** and confirm the discovered **Wyoming Protocol** integration for Pocket TTS Streaming.
+2. Go to **Settings > Voice assistants**, open your assistant and select **Pocket TTS Streaming** under **Text-to-speech**, then a language and voice.
+
+**It cannot be selected?**
+* It is missing from the list: the integration is not set up. If it was not discovered, click **Add integration > Wyoming Protocol** and enter the host name shown on the Add-on page (or the IP address of Home Assistant) and port `10222`.
+* It is greyed out: the language of the assistant does not match the `language` of the Add-on. After changing `language`, reload the Wyoming integration.
 
 ---
 

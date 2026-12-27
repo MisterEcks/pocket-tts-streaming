@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -21,7 +22,7 @@ DATA_DIR = Path(os.getenv("DATA_DIR", "/share/pocket_tts_streaming"))
 os.environ["HF_HOME"] = str(DATA_DIR / "models")
 
 import torch
-from aiohttp import web
+from aiohttp import ClientSession, ClientTimeout, UnixConnector, web
 from huggingface_hub import try_to_load_from_cache
 from pocket_tts import TTSModel, export_model_state
 from pocket_tts.utils.utils import get_predefined_voice
@@ -536,7 +537,7 @@ class PocketTTSHandler(AsyncEventHandler):
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.3.0", supports_synthesize_streaming=True,
+                                    version="1.3.1", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
@@ -648,6 +649,39 @@ def load_everything(states, voices):
     _LOGGER.info(f"Ready! Default voice: {CFG['voice']}. Own voices: {', '.join(states.own()) or 'none'}. "
                  f"{len(BUILTIN_VOICES)} built-in voices are loaded on first use.")
 
+async def announce(attempts=10):
+    """Tells Home Assistant about this Wyoming server, so that it offers to set up the integration."""
+    # Newer Supervisor versions offer a socket without a token, older ones only the API with a token
+    socket_path, token = os.getenv("SUPERVISOR_SOCKET"), os.getenv("SUPERVISOR_TOKEN")
+    if socket_path and os.path.exists(socket_path):
+        url, headers = "http://localhost/discovery", {}
+        connect = lambda: UnixConnector(path=socket_path)
+    elif token:
+        url, headers = "http://supervisor/discovery", {"Authorization": f"Bearer {token}"}
+        connect = lambda: None
+    else:
+        _LOGGER.info("Not running as a Home Assistant add-on, skipping discovery.")
+        return
+
+    message = {"service": "wyoming", "config": {"uri": f"tcp://{socket.gethostname()}:{CFG['port']}"}}
+    for attempt in range(1, attempts + 1):
+        try:
+            # Home Assistant connects right after the message, so the server has to be up
+            _, writer = await asyncio.open_connection("127.0.0.1", CFG["port"])
+            writer.close()
+            async with ClientSession(connector=connect(), timeout=ClientTimeout(total=10)) as session:
+                async with session.post(url, json=message, headers=headers) as response:
+                    if response.status != 200:
+                        raise RuntimeError(f"HTTP {response.status}: {(await response.text())[:200]}")
+            _LOGGER.info(f"Announced to Home Assistant as {message['config']['uri']}")
+            return
+        except Exception as e:
+            _LOGGER.debug(f"Discovery attempt {attempt} failed: {e}")
+            error = e
+            await asyncio.sleep(min(attempt, 5))
+    _LOGGER.error(f"Could not announce to Home Assistant: {error}. Add the Wyoming integration by hand "
+                  f"with host {socket.gethostname()} and port {CFG['port']}.")
+
 async def main():
     _LOGGER.info(f"Starting Pocket TTS Streaming on port {CFG['port']}...")
     executor, loop = ThreadPoolExecutor(max_workers=4), asyncio.get_running_loop()
@@ -674,6 +708,7 @@ async def main():
             observer.schedule(handler, str(folder))
         observer.start()
 
+        announcement = asyncio.create_task(announce())  # Keeps a reference while it runs
         server = AsyncServer.from_uri(f"tcp://0.0.0.0:{CFG['port']}")
         await server.run(partial(PocketTTSHandler, states.model, states, executor))
         

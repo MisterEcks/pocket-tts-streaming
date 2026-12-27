@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: the add-on never announced itself to Home Assistant, so the Wyoming integration was not discovered and the add-on could not be selected as text-to-speech. After the update, open **Settings > Devices & services** and confirm the discovered Wyoming integration.
+
 ## 1.3.0
 
 - Built-in voices are downloaded when they are used for the first time, no longer all at startup. This makes the start faster and saves memory.
