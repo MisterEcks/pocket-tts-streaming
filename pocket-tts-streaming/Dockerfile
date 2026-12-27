@@ -29,7 +29,7 @@ RUN pip3 install --no-cache-dir \
 WORKDIR /app
 
 # Copy the application files into the container
-COPY wyoming_server.py web_ui.py workaround_german_numbers.py index.html /app/
+COPY wyoming_server.py web_ui.py markdown_cleanup.py workaround_german_numbers.py index.html /app/
 COPY run.sh /app/
 
 # Make the startup script executable

@@ -155,6 +155,12 @@ Assistant: "[happy] Welcome back! [normal] The vacuum finished cleaning the hall
 
 ---
 
+## 🧹 Markdown
+
+Language models often answer in Markdown. The Add-on removes it before speaking: `**8867 Watt**` becomes "8867 Watt", and of a link only its text is spoken. Voice tags such as `[happy]` are kept.
+
+---
+
 ## 🔢 German Numbers (Workaround)
 
 The German Pocket TTS model does not pronounce digits intelligibly. With `language` set to `german`, the Add-on therefore spells out numbers first: "21.5 °C" becomes "einundzwanzig Komma fünf Grad". Other languages are not affected. The code is isolated in `workaround_german_numbers.py`, so it can be removed once Pocket TTS handles this itself. As it runs before the phonetic dictionary, dictionary entries containing digits have no effect in German.

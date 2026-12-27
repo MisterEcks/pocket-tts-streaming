@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+
+- Markdown in answers of language models (bold, lists, headings, links, code, tables) is removed before speaking. Characters such as `**` were spoken as made-up words.
+
 ## 1.3.1
 
 - Fixed: the add-on never announced itself to Home Assistant, so the Wyoming integration was not discovered and the add-on could not be selected as text-to-speech. After the update, open **Settings > Devices & services** and confirm the discovered Wyoming integration.

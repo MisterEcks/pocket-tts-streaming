@@ -5,7 +5,7 @@ digits unintelligibly. This is a shortcoming of the model, not a feature of this
 
 To remove it once Pocket TTS reads German numbers itself:
 1. delete this file and tests/test_workaround_german_numbers.py
-2. remove the import and the two calls in wyoming_server.py (search for german_numbers)
+2. remove the import and the two calls in wyoming_server.py (search for german_numbers), keep markdown_cleanup
 3. remove the file name from the COPY line in the Dockerfile
 
 Only apply() and apply_stream() are used from outside. Other languages are left unchanged.
