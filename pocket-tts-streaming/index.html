@@ -24,6 +24,7 @@ li { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px so
 li > div { flex:1; min-width:0; overflow-wrap:anywhere; }
 audio { width:100%; } #status { min-height:1.45em; margin:6px 0 0; }
 #bar { position:sticky; bottom:0; margin-top:16px; padding:12px 16px; background:var(--card); border:1px solid var(--line); border-radius:10px 10px 0 0; } .error { color:var(--bad); }
+blockquote { margin:0 0 16px; padding:4px 0 4px 14px; border-left:3px solid var(--accent); font-size:1.05rem; }
 </style>
 </head>
 <body>
@@ -40,6 +41,8 @@ audio { width:100%; } #status { min-height:1.45em; margin:6px 0 0; }
   <section>
     <h2>Add a voice</h2>
     <p class="muted">Upload 5 to 30 seconds of clear speech, ideally in the active language. Most audio formats work. Only clone a voice with that person's explicit consent.</p>
+    <p class="muted" id="hint">Suggested text for the recording. Speak it the way the voice should sound, in a quiet room:</p>
+    <blockquote id="recording" aria-describedby="hint"></blockquote>
     <p class="error" id="nocloning" hidden>Voice cloning is not available. Accept the terms at huggingface.co/kyutai/pocket-tts, enter your token as hf_token in the configuration and restart.</p>
     <form id="form">
       <label for="name">Name (a-z, 0-9, _ and -)</label>
@@ -60,6 +63,16 @@ const samples = {
   en: "Hello! The light in the living room is now on.", de: "Hallo! Das Licht im Wohnzimmer ist jetzt an.",
   fr: "Bonjour ! La lumière du salon est maintenant allumée.", es: "¡Hola! La luz del salón está encendida.",
   it: "Ciao! La luce del soggiorno è accesa.", pt: "Olá! A luz da sala está acesa.", nl: "Hallo! Het licht in de woonkamer is nu aan."
+};
+// 15 to 20 seconds of everyday speech with a question, an exclamation and many sounds of the language
+const recordings = {
+  en: "Good morning! Did you sleep well? It's still a little chilly outside, but the sun should come out later. I'll make us some fresh coffee, and then we can take a relaxed walk through the park. By the way, the oranges from the market taste especially good today.",
+  de: "Guten Morgen! Hast du gut geschlafen? Draußen ist es noch ein bisschen kühl, aber später kommt die Sonne heraus. Ich mache uns jetzt frischen Kaffee, und danach gehen wir gemütlich durch den Park. Übrigens: Die Äpfel vom Markt schmecken heute besonders süß.",
+  fr: "Bonjour ! Tu as bien dormi ? Il fait encore un peu frais dehors, mais le soleil va bientôt se montrer. Je nous prépare un bon café, et ensuite nous irons tranquillement nous promener dans le parc. Au fait, les pommes du marché sont vraiment délicieuses aujourd'hui.",
+  es: "¡Buenos días! ¿Has dormido bien? Fuera todavía hace un poco de fresco, pero más tarde saldrá el sol. Ahora preparo un café recién hecho y después damos un paseo tranquilo por el parque. Por cierto, las manzanas del mercado están hoy especialmente dulces.",
+  it: "Buongiorno! Hai dormito bene? Fuori fa ancora un po' fresco, ma più tardi uscirà il sole. Adesso preparo un buon caffè, e poi facciamo una passeggiata tranquilla nel parco. A proposito, le mele del mercato oggi sono particolarmente dolci.",
+  pt: "Bom dia! Dormiu bem? Lá fora ainda está um pouco fresco, mas mais tarde o sol vai aparecer. Vou preparar um café fresquinho, e depois damos um passeio tranquilo pelo parque. Aliás, as maçãs do mercado hoje estão especialmente doces.",
+  nl: "Goedemorgen! Heb je goed geslapen? Buiten is het nog een beetje fris, maar later komt de zon tevoorschijn. Ik zet nu verse koffie voor ons, en daarna maken we een rustige wandeling door het park. Trouwens, de appels van de markt smaken vandaag bijzonder zoet."
 };
 let busy = false, cloning = false;
 
@@ -117,6 +130,8 @@ async function load() {
   cloning = data.cloning;
   $("info").textContent = `Active language: ${data.language}`;
   $("nocloning").hidden = cloning; $("add").disabled = busy || !cloning;
+  $("recording").textContent = recordings[data.language_code] || recordings.en;
+  $("recording").lang = data.language_code;
   if (!$("text").value) $("text").value = samples[data.language_code] || samples.en;
   const own = data.voices.filter(v => v.type !== "builtin");
   $("own").replaceChildren(...own.map(row));

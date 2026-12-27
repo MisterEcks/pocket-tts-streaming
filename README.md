@@ -77,7 +77,7 @@ Voices recorded by native speakers: `juergen` (German), `estelle` (French), `lol
 ### How to Clone a New Voice or Emotion (HF Token Required)
 A cloned voice speaks the language selected in `language`. Record 5 to 30 seconds of clear speech, ideally in that language. **Only clone a voice with that person's explicit consent**, as the model's terms require. There are three ways:
 
-**1. Web page (easiest).** Click **Open Web UI** on the Add-on page. There you can listen to every voice with your own text, upload a recording in most audio formats, and delete your own voices.
+**1. Web page (easiest).** Click **Open Web UI** on the Add-on page. There you can listen to every voice with your own text, upload a recording in most audio formats, and delete your own voices. The page also suggests a text for the recording in the active language.
 
 **2. Configuration.** Upload the file under **Media > My media** or copy it to `/share/pocket_tts_streaming/voices/`, then add it to the configuration and restart the Add-on:
 
@@ -145,6 +145,12 @@ Assistant: "[happy] Welcome back! [normal] The vacuum finished cleaning the hall
 ```
 
 *(Note: The Python script will look for corresponding `.wav` files for these tags. For example, if your base voice is `alba`, you must record and drop `alba_happy.wav`, `alba_sad.wav`, `alba_angry.wav`, etc., into your `voices/` folder for the emotional shifts to work!)*
+
+---
+
+## 🔢 German Numbers (Workaround)
+
+The German Pocket TTS model does not pronounce digits intelligibly. With `language` set to `german`, the Add-on therefore spells out numbers first: "21.5 °C" becomes "einundzwanzig Komma fünf Grad". Other languages are not affected. The code is isolated in `workaround_german_numbers.py`, so it can be removed once Pocket TTS handles this itself. As it runs before the phonetic dictionary, dictionary entries containing digits have no effect in German.
 
 ---
 

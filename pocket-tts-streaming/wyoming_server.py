@@ -28,6 +28,7 @@ from wyoming.tts import (Synthesize, SynthesizeStart, SynthesizeStop,
                          SynthesizeChunk)
 from wyoming.event import Event
 
+import workaround_german_numbers as german_numbers
 from web_ui import create_app
 
 # Optimize for inference
@@ -264,6 +265,7 @@ class VoiceManager:
 
     def speak(self, name, text):
         if name not in self.voice_states: raise ValueError(f"Unknown voice: {name}")
+        text = german_numbers.apply(text, CFG["language_code"])
         return b"".join(to_pcm(c) for c in self.model.generate_audio_stream(self.voice_states[name], text))
 
     def add_uploaded(self, name, source):
@@ -472,7 +474,7 @@ class PocketTTSHandler(AsyncEventHandler):
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.2.0", supports_synthesize_streaming=True,
+                                    version="1.2.1", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
@@ -483,7 +485,7 @@ class PocketTTSHandler(AsyncEventHandler):
         
         try:
             generator = generate_sentences(
-                text_iterator(), 
+                german_numbers.apply_stream(text_iterator(), CFG["language_code"]),
                 language=CFG["language_code"],
                 quick_yield_single_sentence_fragment=CFG["s2s_quick_yield"],
                 minimum_sentence_length=CFG["s2s_min_sentence_len"],

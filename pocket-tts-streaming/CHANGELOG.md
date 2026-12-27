@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Workaround for German: numbers, dates, times, prices and measured values are spelled out before they are spoken, because the German Pocket TTS model does not pronounce digits intelligibly.
+- The web page suggests a text for recording a voice, in the active language.
+
 ## 1.2.0
 
 - New web page ("Open Web UI") to listen to every voice, and to upload, clone and delete your own voices.
