@@ -18,7 +18,8 @@ RUN pip install --no-cache-dir \
     zeroconf \
     stream2sentence \
     safetensors \
-    numpy
+    numpy \
+    aiohttp
 
 # Install a fixed Pocket TTS release: the language and voice lists in config.yaml must match it
 RUN pip3 install --no-cache-dir \
@@ -28,7 +29,7 @@ RUN pip3 install --no-cache-dir \
 WORKDIR /app
 
 # Copy the application files into the container
-COPY wyoming_server.py /app/
+COPY wyoming_server.py web_ui.py index.html /app/
 COPY run.sh /app/
 
 # Make the startup script executable

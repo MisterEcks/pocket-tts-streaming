@@ -22,7 +22,8 @@ However, if you want to use the **Voice Cloning** feature, you will need to prov
 1. Go to [Hugging Face](https://huggingface.co/) and create a free account.
 2. Click your profile picture in the top right and go to **Settings > Access Tokens**.
 3. Click **Create new token** (a standard "Read" token is all you need).
-4. Copy the token and paste it into the `hf_token` field in the Add-on's Configuration tab.
+4. Open [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) while logged in and accept the terms of use. Without this step the download is refused, even with a token.
+5. Copy the token and paste it into the `hf_token` field in the Add-on's Configuration tab.
 
 ---
 
@@ -57,6 +58,7 @@ You can tune the engine directly from the Add-on's "Configuration" tab:
 * **`language`**: The language model to load (default: `english_2026-01`). Choose `english`, `german`, `french`, `spanish`, `italian`, `portuguese` or `dutch`. The `_24l` variants are larger, slower preview models, and the dated `english_*` entries are specific model versions. One language is active at a time; its model is downloaded on the first start.
 * **`voice`**: The default built-in voice (default: `alba`). Every voice works with every language, e.g. `german` with `anna`.
 * **`custom_voice`**: (Optional) The name of your own cloned voice, e.g. `glados`. Overrides `voice` when set.
+* **`custom_voices`**: (Optional) A list of voices to clone from audio files, see [below](#how-to-clone-a-new-voice-or-emotion-hf-token-required).
 * **`enable_phonetic_dict`**: Toggles the custom pronunciation dictionary on or off.
 * **`pytorch_threads`**: (Default: 4) The number of CPU threads PyTorch is allowed to use. 
 * **`speaker_tail_padding`**: (Default: 0.3) Adds a fraction of a second of pure silence to the end of the audio stream.
@@ -73,12 +75,30 @@ Voices recorded by native speakers: `juergen` (German), `estelle` (French), `lol
 **Updating from 1.0.x:** `voice` is now a drop-down of the built-in voices. If you had entered a cloned voice there, move its name to `custom_voice`.
 
 ### How to Clone a New Voice or Emotion (HF Token Required)
-You can expand your assistant's capabilities just by dropping audio files into your Home Assistant `/share` drive!
+A cloned voice speaks the language selected in `language`. Record 5 to 30 seconds of clear speech, ideally in that language. **Only clone a voice with that person's explicit consent**, as the model's terms require. There are three ways:
+
+**1. Web page (easiest).** Click **Open Web UI** on the Add-on page. There you can listen to every voice with your own text, upload a recording in most audio formats, and delete your own voices.
+
+**2. Configuration.** Upload the file under **Media > My media** or copy it to `/share/pocket_tts_streaming/voices/`, then add it to the configuration and restart the Add-on:
+
+```yaml
+custom_voices:
+  - name: grandma
+    file: grandma.m4a
+  - name: alba_happy
+    file: recordings/happy.mp3
+```
+
+`file` is looked up in `/share/pocket_tts_streaming/voices/` first, then in `/media`. The original file is not changed. If you replace it, the voice is cloned again on the next start. Removing the entry removes the voice.
+
+**3. Folder.** Drop a file into your Home Assistant `/share` drive:
 
 1. Record a clear, 5 to 10-second voice sample of someone speaking.
 2. Ensure it is a standard **16-bit PCM `.wav`** file.
 3. Drop the file into `\\<YOUR_HA_IP>\share\pocket_tts_streaming\voices\`.
 4. The Add-on will instantly detect the file, mathematically level the volume, extract the `.safetensors` voice state, and make it available for use instantly.
+
+New voices are available as `[name]` tags right away. If one is missing from the voice list in Home Assistant, reload the Wyoming integration.
 
 **Note on Local Storage:** The Add-on automatically saves the generated `.safetensors` file right next to your `.wav` file. A voice state only works with the language model that created it, so for every language other than `english_2026-01` it is stored in a subfolder such as `voices/german/`. After a language change, your existing `.wav.done` files are cloned again for the new language on startup (HF token required). This means the model weights are permanently cached locally on your machine—it never has to re-clone the voice upon reboot!
 

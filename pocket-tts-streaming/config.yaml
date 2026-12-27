@@ -1,8 +1,10 @@
 name: "Pocket TTS Streaming"
 description: "Ultra-low latency streaming TTS using PocketTTS and the Wyoming protocol."
-version: "1.1.0"
+version: "1.2.0"
 slug: "pocket_tts_streaming"
 init: false
+ingress: true
+panel_icon: mdi:account-voice
 arch:
   - aarch64
   - amd64
@@ -11,6 +13,7 @@ options:
   language: "english_2026-01"
   voice: "alba"
   custom_voice: ""
+  custom_voices: []
   log_level: "info"
   s2s_quick_yield_single_sentence_fragment: true
   s2s_minimum_sentence_length: 15
@@ -24,6 +27,9 @@ schema:
   language: list(english_2026-01|english|german|french|spanish|italian|portuguese|dutch|german_24l|french_24l|spanish_24l|italian_24l|portuguese_24l|dutch_24l|english_2026-04|english_2026-04_24l|english_2026-09|english_2026-09_2|english_2026-09_24l|english_2026-10|english_drifting_26-09|english_18m_2026-10|english_18m_refl_2026-10|english_7m_2026-10|english_7m_refl_2026-10|english_2m_2026-10|english_2m_refl_2026-10)
   voice: list(alba|anna|azelma|bill_boerst|caro_davy|charles|cosette|daan|eponine|estelle|eve|fantine|george|giovanni|jane|javert|jean|juergen|lola|marius|mary|michael|paul|peter_yearsley|rafael|stuart_bell|vera)
   custom_voice: str?
+  custom_voices:
+    - name: match(^[a-z0-9_-]{1,40}$)
+      file: str
   log_level: list(debug|info|warning|error)
   s2s_quick_yield_single_sentence_fragment: bool
   s2s_minimum_sentence_length: int
@@ -38,3 +44,4 @@ discovery:
   - wyoming
 map:
   - share:rw
+  - media:ro

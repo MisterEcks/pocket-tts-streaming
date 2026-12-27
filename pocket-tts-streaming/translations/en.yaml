@@ -15,6 +15,17 @@ configuration:
     name: Custom Default Voice
     description: >-
       Optional name of your own cloned voice (filename without extension, e.g. glados). Overrides Default Voice when set.
+  custom_voices:
+    name: Custom Voices
+    description: >-
+      Voices to clone from audio files (requires a Hugging Face token). Files are looked up in /share/pocket_tts_streaming/voices and /media. Only clone a voice with that person's explicit consent.
+    fields:
+      name:
+        name: Name
+        description: Name of the voice (a-z, 0-9, _ and -), e.g. grandma or alba_happy.
+      file:
+        name: Audio File
+        description: File name or relative path, e.g. grandma.m4a. 5 to 30 seconds of clear speech.
   log_level:
     name: Log Level
     description: >-
