@@ -20,10 +20,10 @@ RUN pip install --no-cache-dir \
     safetensors \
     numpy
 
-# Install Pocket TTS directly from the source repository
+# Install a fixed Pocket TTS release: the language and voice lists in config.yaml must match it
 RUN pip3 install --no-cache-dir \
     "tokenizers<1.0.0" \
-    git+https://github.com/kyutai-labs/pocket-tts.git
+    pocket-tts==4.0.1
 
 WORKDIR /app
 

@@ -3,10 +3,18 @@ configuration:
     name: Hugging Face Token
     description: >-
       Optional Hugging Face access token used to download gated model weights into /share/pocket_tts_streaming/models.
+  language:
+    name: Language
+    description: >-
+      Language model to load (one at a time). The "24l" variants are larger, slower preview models; the dated English entries are specific model versions.
   voice:
     name: Default Voice
     description: >-
-      Fallback voice used when a Wyoming client does not specify one (e.g., alba, marius, javert, or the filename of a custom .safetensors voice).
+      Built-in voice used when a Wyoming client does not specify one. Every voice works with every language, e.g. german with anna.
+  custom_voice:
+    name: Custom Default Voice
+    description: >-
+      Optional name of your own cloned voice (filename without extension, e.g. glados). Overrides Default Voice when set.
   log_level:
     name: Log Level
     description: >-

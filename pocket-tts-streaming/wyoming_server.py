@@ -26,6 +26,22 @@ from wyoming.event import Event
 # Optimize for inference
 torch.set_grad_enabled(False)
 
+# Voice states in the root of the voices folder belong to this model
+DEFAULT_LANGUAGE = "english_2026-01"
+
+LANGUAGE_CODES = {
+    "english": "en", "german": "de", "french": "fr", "spanish": "es",
+    "italian": "it", "portuguese": "pt", "dutch": "nl"
+}
+
+# Predefined voices of pocket-tts, available for every language model
+BUILTIN_VOICES = [
+    "alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette",
+    "daan", "eponine", "estelle", "eve", "fantine", "george", "giovanni",
+    "jane", "javert", "jean", "juergen", "lola", "marius", "mary",
+    "michael", "paul", "peter_yearsley", "rafael", "stuart_bell", "vera"
+]
+
 def load_config():
     base_data = Path(os.getenv("DATA_DIR", "/share/pocket_tts_streaming"))
     opts_path = Path("/data/options.json")
@@ -33,6 +49,7 @@ def load_config():
     config = {
         "hf_token": os.getenv("HF_TOKEN", ""),
         "port": int(os.getenv("WYOMING_PORT", 10222)),
+        "language": os.getenv("POCKET_TTS_LANGUAGE", DEFAULT_LANGUAGE),
         "voice": os.getenv("DEFAULT_VOICE", "alba"),
         "log_level": os.getenv("LOG_LEVEL", "info").upper(),
         "data_dir": base_data,
@@ -51,8 +68,10 @@ def load_config():
     if opts_path.exists():
         try:
             opts = json.loads(opts_path.read_text())
-            for k in ["hf_token", "port", "voice", "log_level"]:
+            for k in ["hf_token", "port", "language", "voice", "log_level"]:
                 if k in opts: config[k] = opts[k]
+            if (opts.get("custom_voice") or "").strip():
+                config["voice"] = opts["custom_voice"].strip()
             
             if "s2s_quick_yield_single_sentence_fragment" in opts: 
                 config["s2s_quick_yield"] = bool(opts["s2s_quick_yield_single_sentence_fragment"])
@@ -71,6 +90,12 @@ def load_config():
                 
         except Exception as e:
             print(f"CRITICAL: Failed to parse options.json: {e}")
+
+    # Voice states only work with the model that exported them, so keep them apart per language
+    config["language_code"] = LANGUAGE_CODES.get(config["language"].split("_")[0], "en")
+    config["states_dir"] = config["voices_dir"]
+    if config["language"] != DEFAULT_LANGUAGE:
+        config["states_dir"] = config["voices_dir"] / config["language"]
             
     return config
 
@@ -88,6 +113,7 @@ if CFG["hf_token"]:
     os.environ["HF_TOKEN"] = CFG["hf_token"]
 
 CFG["voices_dir"].mkdir(parents=True, exist_ok=True)
+CFG["states_dir"].mkdir(parents=True, exist_ok=True)
 CFG["models_dir"].mkdir(parents=True, exist_ok=True)
 
 # Apply the configured PyTorch threads (Ideal for your CPU-only setup)
@@ -144,16 +170,31 @@ def normalize_wav(wav_path):
     except Exception as e:
         _LOGGER.error(f"Failed to normalize {wav_path.name}: {e}")
 
+def clone_voice(model, wav_path):
+    """Clones a wav file into a voice state for the loaded language model."""
+    normalize_wav(wav_path)
+    state = model.get_state_for_audio_prompt(str(wav_path))
+    export_model_state(state, str(CFG["states_dir"] / f"{wav_path.stem}.safetensors"))
+    wav_path.rename(wav_path.with_suffix(".wav.done"))
+
+def requeue_cloned_wavs():
+    """Queues already cloned wavs again if they have no state for the current language."""
+    if CFG["states_dir"] == CFG["voices_dir"]: return
+    for done_path in CFG["voices_dir"].glob("*.wav.done"):
+        wav_path = done_path.with_suffix("")
+        if not (CFG["states_dir"] / f"{wav_path.stem}.safetensors").exists() and not wav_path.exists():
+            done_path.rename(wav_path)
+
 class VoiceFolderHandler(FileSystemEventHandler):
     def __init__(self, model, voice_states, loop):
         self.model, self.voice_states, self.loop = model, voice_states, loop
 
     def _check_path(self, path_str):
         path = Path(path_str)
-        if path.suffix == ".wav" and not path.name.endswith(".done"):
+        if path.suffix == ".wav" and path.parent == CFG["voices_dir"]:
             _LOGGER.info(f"New voice source detected: {path.name}")
             asyncio.run_coroutine_threadsafe(self._handle_new_wav(path), self.loop)
-        elif path.suffix == ".safetensors":
+        elif path.suffix == ".safetensors" and path.parent == CFG["states_dir"]:
             _LOGGER.info(f"New voice state detected: {path.name}")
             asyncio.run_coroutine_threadsafe(self._handle_new_state(path), self.loop)
 
@@ -187,11 +228,7 @@ class VoiceFolderHandler(FileSystemEventHandler):
         try:
             _LOGGER.info(f"Cloning voice: {path.stem}...")
             start_time = time.time()
-            normalize_wav(path)
-            state = self.model.get_state_for_audio_prompt(str(path))
-            safe_path = path.with_suffix(".safetensors")
-            export_model_state(state, str(safe_path))
-            path.rename(path.with_suffix(".wav.done"))
+            clone_voice(self.model, path)
             _LOGGER.info(f"Successfully cloned {path.stem} in {time.time()-start_time:.2f}s")
         except Exception as e:
             _LOGGER.error(f"Failed to clone {path.name}: {e}", exc_info=(LOG_LEVEL == logging.DEBUG))
@@ -305,11 +342,11 @@ class PocketTTSHandler(AsyncEventHandler):
                 pass
 
     def _get_info(self):
-        voices = [TtsVoice(name=n, languages=["en"], installed=True, version="1.0",
+        voices = [TtsVoice(name=n, languages=[CFG["language_code"]], installed=True, version="1.0",
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.0.1", supports_synthesize_streaming=True,
+                                    version="1.1.0", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
@@ -321,6 +358,7 @@ class PocketTTSHandler(AsyncEventHandler):
         try:
             generator = generate_sentences(
                 text_iterator(), 
+                language=CFG["language_code"],
                 quick_yield_single_sentence_fragment=CFG["s2s_quick_yield"],
                 minimum_sentence_length=CFG["s2s_min_sentence_len"],
                 minimum_first_fragment_length=CFG["s2s_min_first_frag"],
@@ -388,32 +426,36 @@ async def main():
     _LOGGER.info(f"Starting Pocket TTS Streaming on port {CFG['port']}...")
     
     try:
-        _LOGGER.info("Loading Pocket TTS model weights...")
-        # model = TTSModel.load_model()
-        model = TTSModel.load_model(language="english_2026-01")
+        _LOGGER.info(f"Loading Pocket TTS model weights ({CFG['language']})...")
+        model = TTSModel.load_model(language=CFG["language"])
         
         # Process pending .wav files on startup
+        if model.has_voice_cloning:
+            requeue_cloned_wavs()
         for wav_path in CFG["voices_dir"].glob("*.wav"):
             if not wav_path.name.endswith(".done"):
                 _LOGGER.info(f"Found unprocessed wav on startup: {wav_path.name}")
                 try:
-                    normalize_wav(wav_path)
-                    state = model.get_state_for_audio_prompt(str(wav_path))
-                    safe_path = wav_path.with_suffix(".safetensors")
-                    export_model_state(state, str(safe_path))
-                    wav_path.rename(wav_path.with_suffix(".wav.done"))
+                    clone_voice(model, wav_path)
                 except Exception as e:
                     _LOGGER.error(f"Failed to process {wav_path.name} on startup: {e}")
 
         # Load Initial Base Voices and Safetensors
-        builtin_voices = [
-            "alba", "marius", "javert", "jean", 
-            "fantine", "cosette", "eponine", "azelma"
-        ]
-        voice_states = {v: model.get_state_for_audio_prompt(v) for v in builtin_voices}
-        
-        for p in CFG["voices_dir"].glob("*.safetensors"):
-            voice_states[p.stem] = model.get_state_for_audio_prompt(str(p))
+        sources = {v: v for v in BUILTIN_VOICES}
+        sources.update({p.stem: str(p) for p in CFG["states_dir"].glob("*.safetensors")})
+        voice_states = {}
+        for name, source in sources.items():
+            try:
+                voice_states[name] = model.get_state_for_audio_prompt(source)
+            except Exception as e:
+                _LOGGER.error(f"Failed to load voice {name}: {e}")
+        if not voice_states:
+            raise RuntimeError("No voice could be loaded")
+
+        if CFG["voice"] not in voice_states:
+            fallback = "alba" if "alba" in voice_states else next(iter(voice_states))
+            _LOGGER.warning(f"Default voice '{CFG['voice']}' not found for {CFG['language']}, using '{fallback}'.")
+            CFG["voice"] = fallback
         
         # Group voices for clean logging
         all_names = set(voice_states.keys())
@@ -431,7 +473,9 @@ async def main():
         # Start threads and handlers
         executor, loop = ThreadPoolExecutor(max_workers=4), asyncio.get_running_loop()
         observer = Observer()
-        observer.schedule(VoiceFolderHandler(model, voice_states, loop), str(CFG["voices_dir"]))
+        handler = VoiceFolderHandler(model, voice_states, loop)
+        for folder in {CFG["voices_dir"], CFG["states_dir"]}:
+            observer.schedule(handler, str(folder))
         observer.start()
         
         server = AsyncServer.from_uri(f"tcp://0.0.0.0:{CFG['port']}")

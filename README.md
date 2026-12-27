@@ -14,7 +14,7 @@ This Add-on doesn't just read text—it allows your Home Assistant LLM to dynami
 
 ## 🔑 Optional: Hugging Face Token (For Voice Cloning)
 
-This Add-on works out-of-the-box with 8 built-in voices and requires **no authentication** for standard TTS generation. 
+This Add-on works out-of-the-box with 27 built-in voices in 7 languages and requires **no authentication** for standard TTS generation. 
 
 However, if you want to use the **Voice Cloning** feature, you will need to provide a free Hugging Face API token. This is because the specific model weights required to analyze and clone custom `.wav` files are gated by Hugging Face and require an authenticated download on first use.
 
@@ -54,7 +54,9 @@ Once started, Home Assistant should automatically auto-discover the Wyoming inte
 You can tune the engine directly from the Add-on's "Configuration" tab:
 
 * **`hf_token`**: (Optional) Your Hugging Face API token, required *only* if you are dropping custom `.wav` files into the share folder for cloning.
-* **`voice`**: The default base voice to use (default: `alba`).
+* **`language`**: The language model to load (default: `english_2026-01`). Choose `english`, `german`, `french`, `spanish`, `italian`, `portuguese` or `dutch`. The `_24l` variants are larger, slower preview models, and the dated `english_*` entries are specific model versions. One language is active at a time; its model is downloaded on the first start.
+* **`voice`**: The default built-in voice (default: `alba`). Every voice works with every language, e.g. `german` with `anna`.
+* **`custom_voice`**: (Optional) The name of your own cloned voice, e.g. `glados`. Overrides `voice` when set.
 * **`enable_phonetic_dict`**: Toggles the custom pronunciation dictionary on or off.
 * **`pytorch_threads`**: (Default: 4) The number of CPU threads PyTorch is allowed to use. 
 * **`speaker_tail_padding`**: (Default: 0.3) Adds a fraction of a second of pure silence to the end of the audio stream.
@@ -63,8 +65,12 @@ You can tune the engine directly from the Add-on's "Configuration" tab:
 
 ## 🗣️ Voices & Instant Cloning
 
-The Add-on comes with 8 built-in voices natively loaded into RAM:
-`alba`, `marius`, `javert`, `jean`, `fantine`, `cosette`, `eponine`, and `azelma`.
+The Add-on comes with 27 built-in voices natively loaded into RAM (about 170 MB in total, or about 675 MB with a `_24l` model):
+`alba`, `anna`, `azelma`, `bill_boerst`, `caro_davy`, `charles`, `cosette`, `daan`, `eponine`, `estelle`, `eve`, `fantine`, `george`, `giovanni`, `jane`, `javert`, `jean`, `juergen`, `lola`, `marius`, `mary`, `michael`, `paul`, `peter_yearsley`, `rafael`, `stuart_bell`, `vera`.
+
+Voices recorded by native speakers: `juergen` (German), `estelle` (French), `lola` (Spanish), `giovanni` (Italian), `rafael` (Portuguese), `daan` (Dutch). The others are English speakers and may have an accent in other languages.
+
+**Updating from 1.0.x:** `voice` is now a drop-down of the built-in voices. If you had entered a cloned voice there, move its name to `custom_voice`.
 
 ### How to Clone a New Voice or Emotion (HF Token Required)
 You can expand your assistant's capabilities just by dropping audio files into your Home Assistant `/share` drive!
@@ -74,7 +80,7 @@ You can expand your assistant's capabilities just by dropping audio files into y
 3. Drop the file into `\\<YOUR_HA_IP>\share\pocket_tts_streaming\voices\`.
 4. The Add-on will instantly detect the file, mathematically level the volume, extract the `.safetensors` voice state, and make it available for use instantly.
 
-**Note on Local Storage:** The Add-on automatically saves the generated `.safetensors` file right next to your `.wav` file. This means the model weights are permanently cached locally on your machine—it never has to re-clone the voice upon reboot!
+**Note on Local Storage:** The Add-on automatically saves the generated `.safetensors` file right next to your `.wav` file. A voice state only works with the language model that created it, so for every language other than `english_2026-01` it is stored in a subfolder such as `voices/german/`. After a language change, your existing `.wav.done` files are cloned again for the new language on startup (HF token required). This means the model weights are permanently cached locally on your machine—it never has to re-clone the voice upon reboot!
 
 ### File Naming Convention
 * **Base Voices:** Name the file `glados.wav` or `jarvis.wav`. You can now use `[glados]` or `[jarvis]` in your text.
