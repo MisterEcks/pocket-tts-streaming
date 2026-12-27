@@ -15,9 +15,16 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from functools import partial
 
+# Has to be set before huggingface_hub is imported, otherwise the models are stored
+# inside the container and downloaded again whenever it is recreated
+DATA_DIR = Path(os.getenv("DATA_DIR", "/share/pocket_tts_streaming"))
+os.environ["HF_HOME"] = str(DATA_DIR / "models")
+
 import torch
 from aiohttp import web
+from huggingface_hub import try_to_load_from_cache
 from pocket_tts import TTSModel, export_model_state
+from pocket_tts.utils.utils import get_predefined_voice
 from stream2sentence import generate_sentences
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers.polling import PollingObserver as Observer
@@ -51,7 +58,7 @@ BUILTIN_VOICES = [
 ]
 
 def load_config():
-    base_data = Path(os.getenv("DATA_DIR", "/share/pocket_tts_streaming"))
+    base_data = DATA_DIR
     opts_path = Path("/data/options.json")
     
     config = {
@@ -122,7 +129,6 @@ _LOGGER = logging.getLogger("PocketTTSStreaming")
 _LOGGER.setLevel(LOG_LEVEL)
 
 # Environment Setup
-os.environ["HF_HOME"] = str(CFG["models_dir"])
 if CFG["hf_token"]: 
     os.environ["HF_TOKEN"] = CFG["hf_token"]
 
@@ -216,11 +222,58 @@ def convert_audio_file(source, wav_path):
         raise ValueError("The file could not be read as audio.")
     normalize_wav(wav_path)
 
+class VoiceStates:
+    """All voices by name. Built-in voices are downloaded and loaded on first use."""
+
+    def __init__(self):
+        self.model = None
+        self._states = {}
+        self._lock = threading.Lock()
+
+    def __contains__(self, name): return name in self._states or name in BUILTIN_VOICES
+    def __iter__(self): return iter(sorted({*list(self._states), *BUILTIN_VOICES}))
+    def __setitem__(self, name, state): self._states[name] = state
+    def __delitem__(self, name): del self._states[name]
+
+    def own(self):
+        return [name for name in sorted(list(self._states)) if name not in BUILTIN_VOICES]
+
+    def load(self, name):
+        """Returns the state of a voice. Blocks while downloading, so call it from a worker thread."""
+        if name not in self._states:
+            if name not in BUILTIN_VOICES: raise ValueError(f"Unknown voice: {name}")
+            with self._lock:
+                if name not in self._states:
+                    _LOGGER.info(f"Loading built-in voice {name}...")
+                    self._states[name] = self.model.get_state_for_audio_prompt(name)
+        return self._states[name]
+
+    def is_downloaded(self, name):
+        if name in self._states: return True
+        path, revision = get_predefined_voice(CFG["language"], name).removeprefix("hf://").split("@")
+        owner, repo, filename = path.split("/", 2)
+        return isinstance(try_to_load_from_cache(f"{owner}/{repo}", filename, revision=revision), str)
+
+def downloaded_bytes():
+    """Disk space used by the downloaded models, including unfinished downloads."""
+    total = 0
+    for folder, _, files in os.walk(CFG["models_dir"]):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError: pass
+    return total
+
 class VoiceManager:
     """Custom voices from the configuration and the web page."""
 
-    def __init__(self, model, voice_states):
-        self.model, self.voice_states = model, voice_states
+    def __init__(self, voice_states):
+        self.voice_states = voice_states
+        self.phase = "Starting"  # What is being loaded, None when ready
+        self._bytes_at_start = downloaded_bytes()
+
+    @property
+    def model(self): return self.voice_states.model
 
     def load_configured(self):
         """Loads the custom_voices option and clones new or changed files."""
@@ -255,20 +308,29 @@ class VoiceManager:
         return "builtin" if name in BUILTIN_VOICES else "own"
 
     def describe(self):
+        if self.phase:
+            return {"ready": False, "language": CFG["language"], "phase": self.phase,
+                    "downloaded_mb": max(0, downloaded_bytes() - self._bytes_at_start) // 1_000_000}
         voices = []
-        for name in sorted(self.voice_states):
+        for name in self.voice_states:
             kind, default = self._voice_type(name), name == CFG["voice"]
             voices.append({"name": name, "type": kind, "default": default,
-                           "deletable": kind == "own" and not default})
-        return {"language": CFG["language"], "language_code": CFG["language_code"],
+                           "deletable": kind == "own" and not default,
+                           "downloaded": self.voice_states.is_downloaded(name)})
+        return {"ready": True, "language": CFG["language"], "language_code": CFG["language_code"],
                 "cloning": self.model.has_voice_cloning, "voices": voices}
 
+    def _check_ready(self):
+        if self.phase: raise ValueError(f"Not ready yet: {self.phase}.")
+
     def speak(self, name, text):
-        if name not in self.voice_states: raise ValueError(f"Unknown voice: {name}")
+        self._check_ready()
+        state = self.voice_states.load(name)
         text = german_numbers.apply(text, CFG["language_code"])
-        return b"".join(to_pcm(c) for c in self.model.generate_audio_stream(self.voice_states[name], text))
+        return b"".join(to_pcm(c) for c in self.model.generate_audio_stream(state, text))
 
     def add_uploaded(self, name, source):
+        self._check_ready()
         if not self.model.has_voice_cloning:
             raise ValueError("Voice cloning is not available, check hf_token.")
         if name in self.voice_states or name in CFG["custom_voices"] or name in BUILTIN_VOICES:
@@ -283,6 +345,7 @@ class VoiceManager:
         _LOGGER.info(f"Added voice {name} from the web page")
 
     def delete(self, name):
+        self._check_ready()
         if name not in self.voice_states: raise ValueError(f"Unknown voice: {name}")
         if self._voice_type(name) != "own": raise ValueError("Only your own uploaded voices can be deleted.")
         if name == CFG["voice"]: raise ValueError("The default voice cannot be deleted.")
@@ -414,7 +477,6 @@ class PocketTTSHandler(AsyncEventHandler):
 
     async def start_synthesis(self, voice_data, initial_text=None):
         voice_name = getattr(voice_data, "name", CFG["voice"]) if voice_data else CFG["voice"]
-        v_state = self.voice_states.get(voice_name, self.voice_states.get(CFG["voice"]))
         
         await self.write_event(AudioStart(rate=24000, width=2, channels=1).event())
         
@@ -433,7 +495,7 @@ class PocketTTSHandler(AsyncEventHandler):
                 if val is None or abort_event.is_set(): break
                 yield val
 
-        loop.run_in_executor(self.executor, self._run_generator, text_iterator, voice_name, v_state, audio_queue, loop, abort_event)
+        loop.run_in_executor(self.executor, self._run_generator, text_iterator, voice_name, audio_queue, loop, abort_event)
         
         try:
             while True:
@@ -474,16 +536,22 @@ class PocketTTSHandler(AsyncEventHandler):
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.2.1", supports_synthesize_streaming=True,
+                                    version="1.3.0", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
-    def _run_generator(self, text_iterator, base_voice_name, initial_v_state, audio_queue, loop, abort_event):
+    def _run_generator(self, text_iterator, base_voice_name, audio_queue, loop, abort_event):
         tag_pattern = re.compile(r'\[([^\]]+)\]')
-        current_v_state = initial_v_state
         current_voice_name = base_voice_name
         
         try:
+            try:
+                initial_v_state = self.voice_states.load(base_voice_name)
+            except Exception as e:
+                _LOGGER.warning(f"Using the default voice: {e}")
+                initial_v_state = self.voice_states.load(CFG["voice"])
+            current_v_state = initial_v_state
+
             generator = generate_sentences(
                 german_numbers.apply_stream(text_iterator(), CFG["language_code"]),
                 language=CFG["language_code"],
@@ -508,12 +576,14 @@ class PocketTTSHandler(AsyncEventHandler):
                     if tag in ["normal", "default", "reset"]:
                         current_v_state = initial_v_state
                         current_voice_name = base_voice_name
-                    elif emotion_voice in self.voice_states:
-                        current_v_state = self.voice_states[emotion_voice]
-                        current_voice_name = emotion_voice
-                    elif tag in self.voice_states:
-                        current_v_state = self.voice_states[tag]
-                        current_voice_name = tag
+                    else:
+                        name = emotion_voice if emotion_voice in self.voice_states else tag
+                        if name in self.voice_states:
+                            try:
+                                current_v_state = self.voice_states.load(name)
+                                current_voice_name = name
+                            except Exception as e:
+                                _LOGGER.warning(f"Keeping the current voice, {name} could not be loaded: {e}")
                 
                 # Strip ALL tags from the text so they aren't spoken
                 clean_sentence = tag_pattern.sub('', sentence).strip()
@@ -543,65 +613,51 @@ class PocketTTSHandler(AsyncEventHandler):
             if not abort_event.is_set():
                 asyncio.run_coroutine_threadsafe(audio_queue.put(None), loop)
 
+def load_everything(states, voices):
+    """Loads the model, all own voices and the default voice. Runs in a worker thread."""
+    voices.phase = f"Loading the language model {CFG['language']}"
+    _LOGGER.info(f"Loading Pocket TTS model weights ({CFG['language']})...")
+    states.model = model = TTSModel.load_model(language=CFG["language"])
+
+    # Process pending .wav files on startup
+    voices.phase = "Loading your own voices"
+    if model.has_voice_cloning:
+        requeue_cloned_wavs()
+    for wav_path in CFG["voices_dir"].glob("*.wav"):
+        if not is_configured_source(wav_path):
+            _LOGGER.info(f"Found unprocessed wav on startup: {wav_path.name}")
+            try:
+                clone_voice(model, wav_path)
+            except Exception as e:
+                _LOGGER.error(f"Failed to process {wav_path.name} on startup: {e}")
+
+    for path in CFG["states_dir"].glob("*.safetensors"):
+        try:
+            states[path.stem] = model.get_state_for_audio_prompt(str(path))
+        except Exception as e:
+            _LOGGER.error(f"Failed to load voice {path.stem}: {e}")
+    voices.load_configured()
+
+    # Built-in voices are loaded on first use, only the default voice has to be ready
+    if CFG["voice"] not in states:
+        _LOGGER.warning(f"Default voice '{CFG['voice']}' not found for {CFG['language']}, using 'alba'.")
+        CFG["voice"] = "alba"
+    voices.phase = f"Loading the default voice {CFG['voice']}"
+    states.load(CFG["voice"])
+    voices.phase = None
+    _LOGGER.info(f"Ready! Default voice: {CFG['voice']}. Own voices: {', '.join(states.own()) or 'none'}. "
+                 f"{len(BUILTIN_VOICES)} built-in voices are loaded on first use.")
+
 async def main():
     _LOGGER.info(f"Starting Pocket TTS Streaming on port {CFG['port']}...")
-    
+    executor, loop = ThreadPoolExecutor(max_workers=4), asyncio.get_running_loop()
+    observer = None
+
     try:
-        _LOGGER.info(f"Loading Pocket TTS model weights ({CFG['language']})...")
-        model = TTSModel.load_model(language=CFG["language"])
-        
-        # Process pending .wav files on startup
-        if model.has_voice_cloning:
-            requeue_cloned_wavs()
-        for wav_path in CFG["voices_dir"].glob("*.wav"):
-            if not is_configured_source(wav_path):
-                _LOGGER.info(f"Found unprocessed wav on startup: {wav_path.name}")
-                try:
-                    clone_voice(model, wav_path)
-                except Exception as e:
-                    _LOGGER.error(f"Failed to process {wav_path.name} on startup: {e}")
+        states = VoiceStates()
+        voices = VoiceManager(states)
 
-        # Load Initial Base Voices and Safetensors
-        sources = {v: v for v in BUILTIN_VOICES}
-        sources.update({p.stem: str(p) for p in CFG["states_dir"].glob("*.safetensors")})
-        voice_states = {}
-        for name, source in sources.items():
-            try:
-                voice_states[name] = model.get_state_for_audio_prompt(source)
-            except Exception as e:
-                _LOGGER.error(f"Failed to load voice {name}: {e}")
-        voices = VoiceManager(model, voice_states)
-        voices.load_configured()
-        if not voice_states:
-            raise RuntimeError("No voice could be loaded")
-
-        if CFG["voice"] not in voice_states:
-            fallback = "alba" if "alba" in voice_states else next(iter(voice_states))
-            _LOGGER.warning(f"Default voice '{CFG['voice']}' not found for {CFG['language']}, using '{fallback}'.")
-            CFG["voice"] = fallback
-        
-        # Group voices for clean logging
-        all_names = set(voice_states.keys())
-        voice_tree = {}
-        for name in sorted(all_names):
-            if '_' in name and name.split('_', 1)[0] in all_names:
-                base, emote = name.split('_', 1)
-                voice_tree.setdefault(base, []).append(emote)
-            else:
-                voice_tree.setdefault(name, [])
-
-        log_entries = [f"{b} [{', '.join(e)}]" if e else b for b, e in voice_tree.items()]
-        _LOGGER.info(f"Ready! Loaded {len(voice_states)} total states: {' | '.join(log_entries)}")
-        
-        # Start threads and handlers
-        executor, loop = ThreadPoolExecutor(max_workers=4), asyncio.get_running_loop()
-        observer = Observer()
-        handler = VoiceFolderHandler(model, voice_states, loop)
-        for folder in {CFG["voices_dir"], CFG["states_dir"]}:
-            observer.schedule(handler, str(folder))
-        observer.start()
-        
-        # A problem with the web page must not stop speech output
+        # Started first, to show the progress. A problem with the web page must not stop speech output
         try:
             runner = web.AppRunner(create_app(voices, executor), access_log=None)
             await runner.setup()
@@ -609,13 +665,23 @@ async def main():
         except OSError as e:
             _LOGGER.error(f"Web page not available: {e}")
 
+        await loop.run_in_executor(executor, load_everything, states, voices)
+
+        # Start threads and handlers
+        observer = Observer()
+        handler = VoiceFolderHandler(states.model, states, loop)
+        for folder in {CFG["voices_dir"], CFG["states_dir"]}:
+            observer.schedule(handler, str(folder))
+        observer.start()
+
         server = AsyncServer.from_uri(f"tcp://0.0.0.0:{CFG['port']}")
-        await server.run(partial(PocketTTSHandler, model, voice_states, executor))
+        await server.run(partial(PocketTTSHandler, states.model, states, executor))
         
     finally:
         _LOGGER.warning("Service shutting down...")
-        observer.stop()
-        observer.join()
+        if observer:
+            observer.stop()
+            observer.join()
         executor.shutdown()
 
 if __name__ == "__main__":

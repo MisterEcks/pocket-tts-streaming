@@ -1,6 +1,6 @@
 name: "Pocket TTS Streaming"
 description: "Ultra-low latency streaming TTS using PocketTTS and the Wyoming protocol."
-version: "1.2.1"
+version: "1.3.0"
 slug: "pocket_tts_streaming"
 init: false
 ingress: true

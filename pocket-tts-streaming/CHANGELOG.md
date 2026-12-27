@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0
+
+- Built-in voices are downloaded when they are used for the first time, no longer all at startup. This makes the start faster and saves memory.
+- The web page is available during startup and shows what is being loaded. It also shows which voices are not downloaded yet.
+- Fixed: models were stored inside the container and downloaded again whenever it was recreated. They are now kept in `/share/pocket_tts_streaming/models`.
+
 ## 1.2.1
 
 - Workaround for German: numbers, dates, times, prices and measured values are spelled out before they are spoken, because the German Pocket TTS model does not pronounce digits intelligibly.

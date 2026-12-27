@@ -22,7 +22,7 @@ button:disabled { opacity:.5; cursor:default; }
 ul { list-style:none; margin:0; padding:0; }
 li { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
 li > div { flex:1; min-width:0; overflow-wrap:anywhere; }
-audio { width:100%; } #status { min-height:1.45em; margin:6px 0 0; }
+audio, progress { width:100%; } [hidden] { display:none !important; } #status { min-height:1.45em; margin:6px 0 0; }
 #bar { position:sticky; bottom:0; margin-top:16px; padding:12px 16px; background:var(--card); border:1px solid var(--line); border-radius:10px 10px 0 0; } .error { color:var(--bad); }
 blockquote { margin:0 0 16px; padding:4px 0 4px 14px; border-left:3px solid var(--accent); font-size:1.05rem; }
 </style>
@@ -32,6 +32,14 @@ blockquote { margin:0 0 16px; padding:4px 0 4px 14px; border-left:3px solid var(
   <h1>Pocket TTS voices</h1>
   <div class="muted" id="info">Loading…</div>
 
+  <section id="starting" hidden>
+    <h2>Starting…</h2>
+    <p id="phase" role="status"></p>
+    <progress aria-label="Starting"></progress>
+    <p class="muted">The first start with a language downloads its model (about 220 MB, or 670 MB for a 24l model). This page updates by itself.</p>
+  </section>
+
+  <div id="content" hidden>
   <section>
     <h2>Preview</h2>
     <label for="text">Text to speak</label>
@@ -54,8 +62,9 @@ blockquote { margin:0 0 16px; padding:4px 0 4px 14px; border-left:3px solid var(
   </section>
 
   <section><h2>Your voices</h2><ul id="own"></ul></section>
-  <section><h2>Built-in voices</h2><ul id="builtin"></ul></section>
-  <div id="bar"><audio id="player" controls></audio><p id="status" role="status"></p></div>
+  <section><h2>Built-in voices</h2><p class="muted">A voice is downloaded (4 to 8 MB, more for 24l models) when it is used for the first time.</p><ul id="builtin"></ul></section>
+  </div>
+  <div id="bar" hidden><audio id="player" controls></audio><p id="status" role="status"></p></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -114,9 +123,13 @@ function button(label, title, action, cls) {
 function row(voice) {
   const li = document.createElement("li"), div = document.createElement("div");
   div.textContent = voice.name;
-  const notes = [voice.default && "default", voice.type === "config" && "from configuration"].filter(Boolean).join(", ");
+  const notes = [voice.default && "default", voice.type === "config" && "from configuration", !voice.downloaded && "not downloaded yet"].filter(Boolean).join(", ");
   if (notes) { const s = document.createElement("span"); s.className = "muted"; s.textContent = ` (${notes})`; div.append(s); }
-  li.append(div, button("Listen", `Listen to ${voice.name}`, () => run(`Generating ${voice.name}…`, () => speak(voice.name))));
+  li.append(div, button("Listen", `Listen to ${voice.name}`, () => run(`${voice.downloaded ? "Generating" : "Downloading"} ${voice.name}…`, async () => {
+    const message = await speak(voice.name);
+    if (!voice.downloaded) await load();
+    return message;
+  })));
   if (voice.deletable) li.append(button("Delete", `Delete ${voice.name}`, () => {
     if (confirm(`Delete the voice "${voice.name}" and its stored recording?`)) run("Deleting…", async () => {
       await api(`api/voices/${encodeURIComponent(voice.name)}`, { method: "DELETE" });
@@ -127,6 +140,13 @@ function row(voice) {
 }
 async function load() {
   const data = await (await api("api/voices")).json();
+  $("starting").hidden = data.ready; $("content").hidden = $("bar").hidden = !data.ready;
+  if (!data.ready) {
+    $("info").textContent = `Language: ${data.language}`;
+    $("phase").textContent = data.phase + (data.downloaded_mb ? ` (${data.downloaded_mb} MB downloaded)` : "");
+    setTimeout(start, 1000);
+    return;
+  }
   cloning = data.cloning;
   $("info").textContent = `Active language: ${data.language}`;
   $("nocloning").hidden = cloning; $("add").disabled = busy || !cloning;
@@ -149,7 +169,11 @@ $("form").onsubmit = event => {
     return `Added ${name}. Reload the Wyoming integration to see it in the Home Assistant voice list.`;
   });
 };
-load().catch(e => status(e.message, true));
+function start() {
+  // Also retries while the add-on restarts
+  load().catch(e => { $("info").textContent = `Not reachable (${e.message}), trying again…`; setTimeout(start, 3000); });
+}
+start();
 </script>
 </body>
 </html>

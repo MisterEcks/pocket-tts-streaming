@@ -56,7 +56,7 @@ def create_app(voices, executor):
         return web.FileResponse(INDEX, headers={"Cache-Control": "no-cache"})
 
     async def list_voices(request):
-        return web.json_response(voices.describe())
+        return web.json_response(await in_thread(voices.describe))
 
     async def preview(request):
         data = await request.json()

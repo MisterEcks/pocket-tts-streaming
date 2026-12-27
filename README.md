@@ -67,7 +67,7 @@ You can tune the engine directly from the Add-on's "Configuration" tab:
 
 ## 🗣️ Voices & Instant Cloning
 
-The Add-on comes with 27 built-in voices natively loaded into RAM (about 170 MB in total, or about 675 MB with a `_24l` model):
+The Add-on comes with 27 built-in voices. Each one is downloaded when it is used for the first time (4 to 8 MB, more for a `_24l` model), which delays that first sentence a little and needs an internet connection. Use **Listen** on the web page to download a voice in advance. Downloads are kept in `/share/pocket_tts_streaming/models`:
 `alba`, `anna`, `azelma`, `bill_boerst`, `caro_davy`, `charles`, `cosette`, `daan`, `eponine`, `estelle`, `eve`, `fantine`, `george`, `giovanni`, `jane`, `javert`, `jean`, `juergen`, `lola`, `marius`, `mary`, `michael`, `paul`, `peter_yearsley`, `rafael`, `stuart_bell`, `vera`.
 
 Voices recorded by native speakers: `juergen` (German), `estelle` (French), `lola` (Spanish), `giovanni` (Italian), `rafael` (Portuguese), `daan` (Dutch). The others are English speakers and may have an accent in other languages.
