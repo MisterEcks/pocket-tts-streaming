@@ -3,10 +3,29 @@ configuration:
     name: Hugging Face Token
     description: >-
       Optional Hugging Face access token used to download gated model weights into /share/pocket_tts_streaming/models.
+  language:
+    name: Language
+    description: >-
+      Language model to load (one at a time). The "24l" variants are larger, slower preview models; the dated English entries are specific model versions.
   voice:
     name: Default Voice
     description: >-
-      Fallback voice used when a Wyoming client does not specify one (e.g., alba, marius, javert, or the filename of a custom .safetensors voice).
+      Built-in voice used when a Wyoming client does not specify one. Every voice works with every language, e.g. german with anna.
+  custom_voice:
+    name: Custom Default Voice
+    description: >-
+      Optional name of your own cloned voice (filename without extension, e.g. glados). Overrides Default Voice when set.
+  custom_voices:
+    name: Custom Voices
+    description: >-
+      Voices to clone from audio files (requires a Hugging Face token). Files are looked up in /share/pocket_tts_streaming/voices and /media. Only clone a voice with that person's explicit consent.
+    fields:
+      name:
+        name: Name
+        description: Name of the voice (a-z, 0-9, _ and -), e.g. grandma or alba_happy.
+      file:
+        name: Audio File
+        description: File name or relative path, e.g. grandma.m4a. 5 to 30 seconds of clear speech.
   log_level:
     name: Log Level
     description: >-
@@ -23,6 +42,10 @@ configuration:
     name: Minimum First Fragment Length
     description: >-
       Minimum character length for the very first yielded text fragment to balance startup latency against natural phrasing.
+  s2s_force_first_fragment_after_words:
+    name: Force First Fragment After Words
+    description: >-
+      Speech starts at the first punctuation mark. If none arrives, it starts after this many words, even in the middle of a sentence. Lower values start earlier, higher values sound more fluent. Default is 20.
   enable_phonetic_dict:
     name: Enable Phonetic Dictionary
     description: >-
