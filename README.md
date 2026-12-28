@@ -66,6 +66,7 @@ You can tune the engine directly from the Add-on's "Configuration" tab:
 * **`voice`**: The default built-in voice (default: `alba`). Every voice works with every language, e.g. `german` with `anna`.
 * **`custom_voice`**: (Optional) The name of your own cloned voice, e.g. `glados`. Overrides `voice` when set.
 * **`custom_voices`**: (Optional) A list of voices to clone from audio files, see [below](#how-to-clone-a-new-voice-or-emotion-hf-token-required).
+* **`s2s_force_first_fragment_after_words`**: (Default: 20) Speech starts at the first punctuation mark. If none arrives, it starts after this many words, even in the middle of a sentence. Lower values start earlier, higher values sound more fluent.
 * **`enable_phonetic_dict`**: Toggles the custom pronunciation dictionary on or off.
 * **`pytorch_threads`**: (Default: 4) The number of CPU threads PyTorch is allowed to use. 
 * **`speaker_tail_padding`**: (Default: 0.3) Adds a fraction of a second of pure silence to the end of the audio stream.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- More fluent speech: the first sentence is only cut at a punctuation mark or after 20 words, no longer after 7 words. The new option `s2s_force_first_fragment_after_words` changes this number.
+
 ## 1.3.2
 
 - Markdown in answers of language models (bold, lists, headings, links, code, tables) is removed before speaking. Characters such as `**` were spoken as made-up words.

@@ -42,6 +42,10 @@ configuration:
     name: Minimum First Fragment Length
     description: >-
       Minimum character length for the very first yielded text fragment to balance startup latency against natural phrasing.
+  s2s_force_first_fragment_after_words:
+    name: Force First Fragment After Words
+    description: >-
+      Speech starts at the first punctuation mark. If none arrives, it starts after this many words, even in the middle of a sentence. Lower values start earlier, higher values sound more fluent. Default is 20.
   enable_phonetic_dict:
     name: Enable Phonetic Dictionary
     description: >-

@@ -78,6 +78,7 @@ def load_config():
         "s2s_quick_yield": True,
         "s2s_min_sentence_len": 15,
         "s2s_min_first_frag": 10,
+        "s2s_force_first_frag_words": 20,
         "enable_phonetic_dict": True,
         "dict_path": base_data / "pronunciations.json",
         "pytorch_threads": 4,
@@ -100,6 +101,8 @@ def load_config():
                 config["s2s_min_sentence_len"] = int(opts["s2s_minimum_sentence_length"])
             if "s2s_minimum_first_fragment_length" in opts: 
                 config["s2s_min_first_frag"] = int(opts["s2s_minimum_first_fragment_length"])
+            if "s2s_force_first_fragment_after_words" in opts:
+                config["s2s_force_first_frag_words"] = int(opts["s2s_force_first_fragment_after_words"])
             if "enable_phonetic_dict" in opts:
                 config["enable_phonetic_dict"] = bool(opts["enable_phonetic_dict"])
             if "pytorch_threads" in opts:
@@ -538,7 +541,7 @@ class PocketTTSHandler(AsyncEventHandler):
                            attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                            description=f"Pocket TTS: {n}") for n in self.voice_states]
         return Info(tts=[TtsProgram(name="Pocket TTS Streaming", installed=True, voices=voices, 
-                                    version="1.3.2", supports_synthesize_streaming=True,
+                                    version="1.3.3", supports_synthesize_streaming=True,
                                     attribution={"name": "Kyutai", "url": "https://kyutai.org"},
                                     description="Ultra-low latency streaming TTS")])
 
@@ -560,7 +563,7 @@ class PocketTTSHandler(AsyncEventHandler):
                 quick_yield_single_sentence_fragment=CFG["s2s_quick_yield"],
                 minimum_sentence_length=CFG["s2s_min_sentence_len"],
                 minimum_first_fragment_length=CFG["s2s_min_first_frag"],
-                force_first_fragment_after_words=7, 
+                force_first_fragment_after_words=CFG["s2s_force_first_frag_words"],
                 cleanup_text_links=True, 
                 cleanup_text_emojis=True
             )

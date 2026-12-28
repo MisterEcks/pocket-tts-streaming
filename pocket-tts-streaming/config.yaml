@@ -1,6 +1,6 @@
 name: "Pocket TTS Streaming"
 description: "Ultra-low latency streaming TTS using PocketTTS and the Wyoming protocol."
-version: "1.3.2"
+version: "1.3.3"
 slug: "pocket_tts_streaming"
 init: false
 ingress: true
@@ -18,6 +18,7 @@ options:
   s2s_quick_yield_single_sentence_fragment: true
   s2s_minimum_sentence_length: 15
   s2s_minimum_first_fragment_length: 10
+  s2s_force_first_fragment_after_words: 20
   enable_phonetic_dict: true
   pytorch_threads: 4
   speaker_tail_padding: 0.3
@@ -34,6 +35,7 @@ schema:
   s2s_quick_yield_single_sentence_fragment: bool
   s2s_minimum_sentence_length: int
   s2s_minimum_first_fragment_length: int
+  s2s_force_first_fragment_after_words: int(1,)
   enable_phonetic_dict: bool
   pytorch_threads: int(1,)
   speaker_tail_padding: float(0,)
